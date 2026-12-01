@@ -6,15 +6,18 @@ pub fn build(b: *std.Build) !void {
     const generation = b.option([]const u8, "generation", "Specify which generation") orelse "gen1";
     // const test_filters = b.option([]const []const u8, "test-filters", "Skip tests that do not match any filter") orelse &[0][]const u8{};
 
-    const default_options = b.standardTargetOptions(.{});
+    const default_target_options = b.standardTargetOptions(.{});
+    const default_optimize_options = b.standardOptimizeOption(.{});
 
     const wasm_source = try std.fmt.allocPrint(alloc, "src/{s}/wasm/exports.zig", .{generation});
     defer alloc.free(wasm_source);
     const wasm = b.addExecutable(.{
         .name = generation,
-        .root_source_file = b.path(wasm_source),
-        .optimize = .ReleaseFast,
-        .target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .wasi }),
+        .root_module = b.createModule(.{
+            .root_source_file = b.path(wasm_source),
+            .optimize = .ReleaseFast,
+            .target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .wasi }),
+        })
     });
     wasm.rdynamic = true;
     wasm.entry = .disabled;
@@ -25,12 +28,21 @@ pub fn build(b: *std.Build) !void {
     defer alloc.free(tests_source);
     const tests = b.addExecutable(.{
         .name = tests_name,
-        .root_source_file = b.path(tests_source),
-        .optimize = .Debug,
-        .target = default_options,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path(tests_source),
+            .optimize = .Debug,
+            .target = default_target_options,
+        })
     });
 
-    const pkmn = b.dependency("pkmn", .{ .showdown = false, .log = false, .chance = true, .calc = true });
+    const pkmn = b.dependency("pkmn", .{
+        .target = default_target_options,
+        .optimize = default_optimize_options,
+        .showdown = false,
+        .log = false,
+        .chance = true,
+        .calc = true
+    });
     wasm.root_module.addImport("pkmn", pkmn.module("pkmn"));
     tests.root_module.addImport("pkmn", pkmn.module("pkmn"));
 
